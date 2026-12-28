@@ -2121,13 +2121,7 @@ local function ask(P, pc, px, py, flat, terminal, pz, inside, fresh)
 	end
 end
 
--- The water's surface over a swimmer at height z (the client's own): where a
--- search from them starts. The walking maps hold a water as its surface
--- alone, so a height under it is on no floor of theirs, and a start there is
--- refused. Only while the client says the player swims, the maps hold no
--- surface at that height (within a yard: a start that has its floor keeps
--- it), and one of the surfaces over it is water: the lowest of those. nil
--- otherwise, and while the cell's cluster is not decoded (the read queues it).
+-- The water surface above a swimmer at height z, or nil: the maps hold water as its surface only.
 function Walk.SwimSurface(pc, px, py, z)
 	local C, P = ns.Compat, Nav.Path
 	if not (type(z) == "number" and C and C.IsSwimming and C.IsSwimming() and P and P.SurfacesAt) then return nil end
@@ -2160,11 +2154,6 @@ end
 -- engine, the continent's maps not searchable, in combat).
 -- strict: an interior shortcut needs both floors. Never retry without
 -- either height. The tracked set of indoor floors can bound the start.
--- A swimmer under the surface starts on the water over them (Walk.SwimSurface):
--- their own height is no floor on the maps, so a diver a few yards over a
--- zone border from a target under water was refused the near walk and sent
--- round by the crossing (the Waterlogged Envelope under the Thandol Span:
--- 46 yd away, 662 yd by the bridge).
 function Walk.Probe(pc, px, py, gx, gy, gz, callback, place, originZ, strict, priceTail)
 	local P = engine()
 	if not (P and pc and canSearch(P, pc)) or inCombat() or Walk.OnTaxi() or Nav.Idle() then return nil end
@@ -2177,9 +2166,7 @@ function Walk.Probe(pc, px, py, gx, gy, gz, callback, place, originZ, strict, pr
 	if strict and (not gz or not (sz or (floors and floors[1]))) then return callback(false) end
 	local job = {}
 	local to = { x = gx, y = gy, z = gz, reach = gz ~= nil and city.GOAL or nil }
-	-- The client's own height for a swimmer, moved once to the water's surface
-	-- over them: asked before the search, and again after a search that found
-	-- no start (its cluster is decoded by then; a cold one reads as unknown).
+	-- Asked again after a failed search: a cluster not decoded yet reads as unknown.
 	local swam = false
 	local function surface()
 		if swam or place or tracked or sz == nil then return false end

@@ -323,14 +323,9 @@ emit({unknown, confirmed, starts, W.TrackedFloor(0,x,y), W.Floor(0,x,y)})`,
 	});
 }
 
-// The Waterlogged Envelope lies on the river bed under the Thandol Span (Arathi Highlands 44.3,92.9, 20.9 yd under
-// the surface), a few yards from the Wetlands border the crossing data closes everywhere but on the bridge. The
-// walking maps hold the river as its surface alone, so a diver's own height is on no floor of theirs: the near
-// walk's probe (Walk.Probe, #1543) found no start, and the plan sent a player 46 yd from the envelope, on the
-// Wetlands side of the line, 662 yd round by the bridge. A swimmer under the surface starts on the water over them.
 const SPAN = `
-	local px, py = -2401.492, -2436.614 -- Wetlands 49.5,9.2, in the river
-	local gx, gy, gz = -2362.933, -2461.467, -20.9 -- the envelope, Arathi Highlands 44.3,92.9`;
+	local px, py = -2401.492, -2436.614 -- Wetlands 49.5,9.2
+	local gx, gy, gz = -2362.933, -2461.467, -20.9 -- Arathi Highlands 44.3,92.9`;
 
 test('a swimmer under the surface is probed from the water over them, cold maps or decoded', () => {
 	const parts = navParts(path.join(ADDONS, 'Polestar_Nav'));
@@ -354,7 +349,7 @@ test('a swimmer under the surface is probed from the water over them, cold maps 
 				return answer
 			end
 			local out = { cold = W.SwimSurface(0, px, py, depth) == nil }
-			out.diving = probe() -- the first search decodes the cluster, then starts again from the surface
+			out.diving = probe()
 			local surface = W.SwimSurface(0, px, py, depth)
 			out.surface = surface or false
 			out.decoded = probe()
@@ -400,7 +395,6 @@ test('diving 46 yd from a target under water across a closed zone border, the ro
 				return out
 			end
 			for _, depth in ipairs({ -1, -12 }) do
-				-- Beside the envelope on its own map, then over the line, as the reporter swam.
 				nav.player = { c = 0, map = 1417, wx = -2360.533, wy = -2468.667, z = depth }
 				T.Replan()
 				local beside = legs()
