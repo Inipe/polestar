@@ -2121,6 +2121,29 @@ local function ask(P, pc, px, py, flat, terminal, pz, inside, fresh)
 	end
 end
 
+-- The water's surface over a swimmer at height z (the client's own): where a
+-- search from them starts. The walking maps hold a water as its surface
+-- alone, so a height under it is on no floor of theirs, and a start there is
+-- refused. Only while the client says the player swims, the maps hold no
+-- surface at that height (within a yard: a start that has its floor keeps
+-- it), and one of the surfaces over it is water: the lowest of those. nil
+-- otherwise, and while the cell's cluster is not decoded (the read queues it).
+function Walk.SwimSurface(pc, px, py, z)
+	local C, P = ns.Compat, Nav.Path
+	if not (type(z) == "number" and C and C.IsSwimming and C.IsSwimming() and P and P.SurfacesAt) then return nil end
+	local h = city.levels or {}
+	city.levels = h
+	local ok, n = pcall(P.SurfacesAt, pc, px, py, h)
+	if not ok or type(n) ~= "number" then return nil end
+	local over
+	for i = 1, n do
+		local s = h[i]
+		if abs(s - z) <= 1 then return nil end
+		if s > z and h[-i] % 2 == 1 and (not over or s < over) then over = s end
+	end
+	return over
+end
+
 -- One search for the planner, apart from the arrow's own: Travel's near walk
 -- over a closed zone border (#1543) is planned only once the engine finds that
 -- walk short. From the player at (pc, px, py) to (gx, gy, gz: the target's
@@ -2137,6 +2160,11 @@ end
 -- engine, the continent's maps not searchable, in combat).
 -- strict: an interior shortcut needs both floors. Never retry without
 -- either height. The tracked set of indoor floors can bound the start.
+-- A swimmer under the surface starts on the water over them (Walk.SwimSurface):
+-- their own height is no floor on the maps, so a diver a few yards over a
+-- zone border from a target under water was refused the near walk and sent
+-- round by the crossing (the Waterlogged Envelope under the Thandol Span:
+-- 46 yd away, 662 yd by the bridge).
 function Walk.Probe(pc, px, py, gx, gy, gz, callback, place, originZ, strict, priceTail)
 	local P = engine()
 	if not (P and pc and canSearch(P, pc)) or inCombat() or Walk.OnTaxi() or Nav.Idle() then return nil end
@@ -2149,11 +2177,24 @@ function Walk.Probe(pc, px, py, gx, gy, gz, callback, place, originZ, strict, pr
 	if strict and (not gz or not (sz or (floors and floors[1]))) then return callback(false) end
 	local job = {}
 	local to = { x = gx, y = gy, z = gz, reach = gz ~= nil and city.GOAL or nil }
+	-- The client's own height for a swimmer, moved once to the water's surface
+	-- over them: asked before the search, and again after a search that found
+	-- no start (its cluster is decoded by then; a cold one reads as unknown).
+	local swam = false
+	local function surface()
+		if swam or place or tracked or sz == nil then return false end
+		local z = Walk.SwimSurface(pc, px, py, sz)
+		if not z then return false end
+		swam, sz = true, z
+		return true
+	end
+	surface()
 	local function find(from, again)
 		if not place and not from.z then city.StartHints(from, pc, px, py) end
 		local ok, handle = pcall(P.Find, pc, from, to, function(points, reason, answer)
 			if job.cancelled then return end
 			job.handle = nil
+			if reason == "no safe walking route" and surface() then return find({ x = px, y = py, z = sz }, again) end
 			if reason == "no safe walking route" or (type(answer) == "table" and answer.reached) then
 				-- A goal's floor no walk reaches though no policy said no (#2270, #3018: the Damaged Chest on the
 				-- Splithoof Crag cave's floor, 49 yd down): asked once more without its height, as the arrow's own
